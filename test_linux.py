@@ -1,0 +1,94 @@
+import asyncio
+import bleak
+import device_model_linux
+
+# 扫描到的设备 Scanned devices
+devices = []
+# 蓝牙设备 BLEDevice
+BLEDevice = None
+
+
+# 扫描蓝牙设备并过滤名称
+# Scan Bluetooth devices and filter names
+async def scan(adapter=None):
+    global devices
+    global BLEDevice
+    find = []
+    print("Searching for Bluetooth devices......")
+    try:
+        # Linux: 可指定适配器 Can specify adapter for Linux
+        scanner_kwargs = {"timeout": 20.0}
+        if adapter:
+            scanner_kwargs["adapter"] = adapter
+            print(f"Using adapter: {adapter}")
+        
+        devices = await bleak.BleakScanner.discover(**scanner_kwargs)
+        print("Search ended")
+        for d in devices:
+            if d.name is not None and "WT" in d.name:
+                find.append(d)
+                print(d)
+        if len(find) == 0:
+            print("No devices found in this search!")
+        else:
+            user_input = input("Please enter the Mac address you want to connect to (e.g. DF:E9:1F:2C:BD:59)：")
+            for d in devices:
+                if d.address == user_input:
+                    BLEDevice = d
+                    break
+    except Exception as ex:
+        print("Bluetooth search failed to start")
+        print(ex)
+
+
+# 指定MAC地址搜索并连接设备
+# Specify MAC address to search and connect devices
+async def scanByMac(device_mac, adapter=None):
+    global BLEDevice
+    print("Searching for Bluetooth devices......")
+    # Linux: 可指定适配器和地址类型 Can specify adapter and address type for Linux
+    scanner_kwargs = {"timeout": 20}
+    if adapter:
+        scanner_kwargs["adapter"] = adapter
+    
+    try:
+        BLEDevice = await bleak.BleakScanner.find_device_by_address(device_mac, **scanner_kwargs)
+        if BLEDevice:
+            print(f"Found device: {BLEDevice}")
+        else:
+            print(f"Device {device_mac} not found")
+    except Exception as ex:
+        print(f"Error finding device: {ex}")
+
+
+# 数据更新时会调用此方法 This method will be called when data is updated
+def updateData(DeviceModel):
+    # 直接打印出设备数据字典 Directly print out the device data dictionary
+    print(DeviceModel.deviceData)
+    # 获得X轴加速度 Obtain X-axis acceleration
+    # print(DeviceModel.get("AccX"))
+
+
+if __name__ == '__main__':
+    # Linux 适配器设置（可选）Linux adapter setting (optional)
+    # 如果你有多个蓝牙适配器，可以指定，例如 "hci0", "hci1"
+    # If you have multiple Bluetooth adapters, you can specify, e.g. "hci0", "hci1"
+    adapter = None  # 使用默认适配器 Use default adapter
+    # adapter = "hci0"  # 或指定具体适配器 Or specify specific adapter
+    
+    # 方式一：广播搜索和连接蓝牙设备
+    # Method 1: Broadcast search and connect Bluetooth devices
+    # asyncio.run(scan(adapter))
+
+    # # 方式二：指定MAC地址搜索并连接设备
+    # # Method 2: Specify MAC address to search and connect devices
+    asyncio.run(scanByMac("F5:6D:DE:5C:77:B0", adapter))
+
+    if BLEDevice is not None:
+        # 创建设备（Linux版本支持指定适配器）
+        # Create device (Linux version supports specifying adapter)
+        device = device_model_linux.DeviceModel("MyBle5.0", BLEDevice, updateData, adapter=adapter)
+        # 开始连接设备 Start connecting devices
+        asyncio.run(device.openDevice())
+    else:
+        print("This BLEDevice was not found!!")
